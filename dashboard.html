@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Digital Twin | 2D City Control</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-bg: rgba(15, 23, 42, 0.95);
+            --accent: #38bdf8;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --success: #10b981;
+            --warning: #fbbf24;
+            --danger: #ef4444;
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #sidebar {
+            width: 320px;
+            background-color: var(--panel-bg);
+            padding: 20px;
+            border-right: 1px solid #334155;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 4px 0 15px rgba(0, 0, 0, 0.5);
+            z-index: 100;
+        }
+
+        h1 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            margin: 0;
+            letter-spacing: -0.5px;
+            background: linear-gradient(90deg, #fff, #94a3b8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            font-size: 0.75rem;
+            color: var(--accent);
+            font-family: 'JetBrains Mono', monospace;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        h2 {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 4px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid #334155;
+            padding: 12px;
+            border-radius: 6px;
+        }
+
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            font-size: 0.85rem;
+        }
+
+        .stat-val {
+            font-weight: 700;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .success {
+            color: var(--success);
+        }
+
+        .warning {
+            color: var(--warning);
+        }
+
+        .danger {
+            color: var(--danger);
+        }
+
+        #log-panel {
+            flex-grow: 1;
+            background: #020617;
+            border-radius: 6px;
+            padding: 10px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            overflow-y: auto;
+            color: var(--accent);
+            border: 1px solid #1e293b;
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .log-entry {
+            margin-bottom: 4px;
+            border-bottom: 1px solid #1e293b;
+            padding-bottom: 2px;
+        }
+
+        .log-time {
+            color: #64748b;
+            margin-right: 5px;
+        }
+
+        #main {
+            flex-grow: 1;
+            position: relative;
+            background: #1e293b;
+            cursor: default;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .overlay-info {
+            position: absolute;
+            bottom: 25px;
+            right: 25px;
+            background: rgba(15, 23, 42, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #334155;
+            font-size: 0.8rem;
+            pointer-events: none;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .shape {
+            width: 12px;
+            height: 12px;
+            margin-right: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="sidebar">
+        <div>
+            <h1>City Twin OS</h1>
+            <div class="subtitle">v7.1 // Detail Sim</div>
+        </div>
+        <div class="stat-card">
+            <h2>Live Fleet Status</h2>
+            <div class="stat-row"><span>Active Units:</span> <span class="stat-val">12</span></div>
+            <div class="stat-row"><span>Avg Battery:</span> <span id="avg-soc" class="stat-val">--%</span></div>
+            <div class="stat-row"><span>Completed Trips:</span> <span id="trip-count" class="stat-val success">0</span>
+            </div>
+            <div class="stat-row"><span>Charging:</span> <span id="charging-count" class="stat-val warning">0</span>
+            </div>
+        </div>
+        <div class="stat-card">
+            <h2>Energy Grid Prices</h2>
+            <div class="stat-row"><span>⚡ Solar Park (N):</span> <span class="stat-val success">0.32 €</span></div>
+            <div class="stat-row"><span>⚡ City Hub (C):</span> <span class="stat-val warning">0.34 €</span></div>
+            <div class="stat-row"><span>⚡ East Mall (E):</span> <span class="stat-val success">0.30 €</span></div>
+            <div class="stat-row"><span>⚡ West Ind (W):</span> <span class="stat-val success">0.31 €</span></div>
+        </div>
+        <div id="log-panel">
+            <div class="log-entry">> City Twin OS Initializing...</div>
+            <div class="log-entry">> Fleet Online.</div>
+        </div>
+    </div>
+
+    <div id="main">
+        <div class="overlay-info">
+            <div style="font-weight:700; margin-bottom:8px; text-transform:uppercase; letter-spacing:1px; color:#fff;">
+                Legend</div>
+            <div class="legend-item"><span class="shape" style="background:#09090b; border:1px solid #475569">🚗</span>
+                Taxi (Free)</div>
+            <div class="legend-item"><span class="shape"
+                    style="background:#fff; color:#000; border:1px solid #475569">🚕</span> Taxi (Occupied)</div>
+            <div class="legend-item"><span class="shape" style="background:var(--warning)">⚠️</span> Recall Mode</div>
+            <div class="legend-item"><span class="shape" style="background:var(--danger)">⚡</span> Charging</div>
+            <div class="legend-item"><span class="shape" style="background:#fff">🚶</span> Waiting Customer</div>
+        </div>
+        <canvas id="simCanvas"></canvas>
+    </div>
+
+    <script>
+        // === CONFIGURATION ===
+        const GRID_COLS = 20;
+        const GRID_ROWS = 14;
+        const FLEET_SIZE = 12;
+        const CHARGE_SPEED = 0.5;
+        const SPEED_FACTOR = 0.08;
+
+        const STATIONS = [
+            { id: "Solar Park", gx: 18, gy: 1, slots: 6, price: 0.32 },
+            { id: "City Hub", gx: 10, gy: 7, slots: 2, price: 0.34 },
+            { id: "South Park", gx: 10, gy: 12, slots: 4, price: 0.33 },
+            { id: "West Ind", gx: 2, gy: 6, slots: 3, price: 0.31 },
+            { id: "East Mall", gx: 18, gy: 8, slots: 4, price: 0.30 },
+            { id: "North Gate", gx: 8, gy: 1, slots: 4, price: 0.33 }
+        ];
+
+        const POIS = [
+            { id: "Airport", gx: 17, gy: 2, label: "AIRPORT", type: "AIRPORT" },
+            { id: "Mall", gx: 10, gy: 7, label: "MALL", type: "DEFAULT" },
+            { id: "Stadium", gx: 16, gy: 11, label: "ARENA", type: "STADIUM" },
+            { id: "Residences", gx: 3, gy: 11, label: "LIVING", type: "DEFAULT" },
+            { id: "Business", gx: 3, gy: 3, label: "OFFICE", type: "DEFAULT" }
+        ];
+
+        // === STATE ===
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        let width, height, cellW, cellH, roadWidth;
+        let tripCount = 0;
+        const waitingPassengers = [];
+        let stations_data = STATIONS.map(s => ({ ...s, occupied: 0 }));
+
+        // === A* PATHFINDING ===
+        class PriorityQueue {
+            constructor() { this.items = []; }
+            enqueue(el, pri) {
+                const q = { el, pri };
+                let added = false;
+                for (let i = 0; i < this.items.length; i++) {
+                    if (this.items[i].pri > q.pri) { this.items.splice(i, 0, q); added = true; break; }
+                }
+                if (!added) this.items.push(q);
+            }
+            dequeue() { return this.items.shift(); }
+            isEmpty() { return this.items.length === 0; }
+        }
+
+        function heuristic(a, b) { return Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }
+
+        function findPath(start, end) {
+            const openSet = new PriorityQueue();
+            openSet.enqueue(start, 0);
+            const cameFrom = {};
+            const costSoFar = {};
+            const sk = `${start.x},${start.y}`;
+            cameFrom[sk] = null;
+            costSoFar[sk] = 0;
+
+            while (!openSet.isEmpty()) {
+                const current = openSet.dequeue().el;
+                if (current.x === end.x && current.y === end.y) {
+                    const path = [];
+                    let c = current;
+                    while (c) { path.push(c); c = cameFrom[`${c.x},${c.y}`]; }
+                    return path.reverse();
+                }
+                const neighbors = [
+                    { x: current.x + 1, y: current.y }, { x: current.x - 1, y: current.y },
+                    { x: current.x, y: current.y + 1 }, { x: current.x, y: current.y - 1 }
+                ];
+                for (let next of neighbors) {
+                    if (next.x < 0 || next.x >= GRID_COLS || next.y < 0 || next.y >= GRID_ROWS) continue;
+                    const newCost = costSoFar[`${current.x},${current.y}`] + 1;
+                    const nk = `${next.x},${next.y}`;
+                    if (!(nk in costSoFar) || newCost < costSoFar[nk]) {
+                        costSoFar[nk] = newCost;
+                        openSet.enqueue(next, newCost + heuristic(next, end));
+                        cameFrom[nk] = current;
+                    }
+                }
+            }
+            return [];
+        }
+
+        // === VEHICLE ===
+        class Vehicle {
+            constructor(id) {
+                this.id = id;
+                const spawn = POIS[Math.floor(Math.random() * POIS.length)];
+                this.gx = spawn.gx; this.gy = spawn.gy;
+                this.pixelX = 0; this.pixelY = 0;
+                this.soc = 40 + Math.random() * 60;
+                this.status = 'IDLE';
+                this.hasPassenger = false;
+                this.path = []; this.targetNode = null; this.finalTarget = null;
+                this.angle = 0;
+                this.boardTimer = null;
+                this.assignNewTrip();
+            }
+
+            assignNewTrip() {
+                if (this.soc < 19) return;
+                if (Math.random() < 0.7) {
+                    this.status = 'MOVING_TO_PICK';
+                    const dest = POIS[Math.floor(Math.random() * POIS.length)];
+                    if (dest.gx === this.gx && dest.gy === this.gy) { this.status = 'IDLE'; return; }
+                    this.finalTarget = { x: dest.gx, y: dest.gy, type: 'POI_PICK', data: dest };
+                    // Spawn waiting passenger
+                    waitingPassengers.push({ x: dest.gx, y: dest.gy, vehicleId: this.id, spawnTime: Date.now() });
+                    this.path = findPath({ x: this.gx, y: this.gy }, { x: dest.gx, y: dest.gy });
+                    if (this.path.length > 0) this.path.shift();
+                } else {
+                    this.status = 'IDLE';
+                    const rx = Math.floor(Math.random() * GRID_COLS);
+                    const ry = Math.floor(Math.random() * GRID_ROWS);
+                    this.finalTarget = { x: rx, y: ry, type: 'WANDER' };
+                    this.path = findPath({ x: this.gx, y: this.gy }, { x: rx, y: ry });
+                    if (this.path.length > 0) this.path.shift();
+                }
+            }
+
+            update() {
+                // CHARGING
+                if (this.status === 'CHARGING') {
+                    this.soc += CHARGE_SPEED;
+                    if (this.soc >= 98) {
+                        this.soc = 98; this.status = 'IDLE';
+                        if (this.finalTarget && this.finalTarget.data) this.finalTarget.data.occupied--;
+                        log(`⚡ V-${this.id} Charged to 98%.`);
+                        this.assignNewTrip();
+                    }
+                    return;
+                }
+
+                // BOARDING
+                if (this.status === 'BOARDING') {
+                    // Remove passenger visual
+                    const pi = waitingPassengers.findIndex(p => p.vehicleId === this.id);
+                    if (pi !== -1) waitingPassengers.splice(pi, 1);
+                    if (!this.boardTimer) this.boardTimer = 80;
+                    this.boardTimer--;
+                    if (this.boardTimer <= 0) {
+                        this.status = 'MOVING_WITH_PAX';
+                        this.hasPassenger = true;
+                        this.boardTimer = null;
+                        const dest = POIS[Math.floor(Math.random() * POIS.length)];
+                        this.finalTarget = { x: dest.gx, y: dest.gy, type: 'POI_DROP', data: dest };
+                        this.path = findPath({ x: this.gx, y: this.gy }, { x: dest.gx, y: dest.gy });
+                        if (this.path.length > 0) this.path.shift();
+                        log(`🚕 V-${this.id} → ${dest.label}`);
+                    }
+                    return;
+                }
+
+                // MOVING
+                if (this.path && this.path.length > 0) {
+                    if (!this.targetNode) this.targetNode = this.path[0];
+                    const tx = (this.targetNode.x * cellW) + cellW / 2;
+                    const ty = (this.targetNode.y * cellH) + cellH / 2;
+                    if (this.pixelX === 0) { this.pixelX = (this.gx * cellW) + cellW / 2; this.pixelY = (this.gy * cellH) + cellH / 2; }
+                    const dx = tx - this.pixelX;
+                    const dy = ty - this.pixelY;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist > 1) this.angle = Math.atan2(dy, dx);
+                    if (dist < 5) {
+                        this.gx = this.targetNode.x; this.gy = this.targetNode.y;
+                        this.path.shift(); this.targetNode = null; this.soc -= 0.05;
+                    } else {
+                        this.pixelX += (dx / dist) * (cellW * SPEED_FACTOR);
+                        this.pixelY += (dy / dist) * (cellW * SPEED_FACTOR);
+                    }
+                } else {
+                    this.targetNode = null;
+                    if (this.status === 'MOVING_TO_PICK') this.status = 'BOARDING';
+                    else if (this.status === 'MOVING_WITH_PAX') {
+                        this.status = 'IDLE'; this.hasPassenger = false;
+                        tripCount++;
+                        document.getElementById('trip-count').textContent = tripCount;
+                        this.assignNewTrip();
+                    }
+                    else if (this.status === 'RECALL') {
+                        this.status = 'CHARGING';
+                        if (this.finalTarget && this.finalTarget.data) this.finalTarget.data.occupied++;
+                        log(`🔌 V-${this.id} Docked.`);
+                    }
+                    else if (this.status === 'IDLE' || this.status === 'WANDER') this.assignNewTrip();
+                }
+
+                // RECALL at 19%
+                if (this.soc < 19 && !this.hasPassenger && this.status !== 'RECALL' && this.status !== 'CHARGING') {
+                    let best = null; let minCost = Infinity;
+                    stations_data.forEach(st => {
+                        const d = Math.abs(st.gx - this.gx) + Math.abs(st.gy - this.gy);
+                        const cost = (d * 0.5) + ((95 - this.soc) * st.price * 2.0) + ((st.occupied >= st.slots) ? 50 : 0);
+                        if (cost < minCost) { minCost = cost; best = st; }
+                    });
+                    if (best) {
+                        this.status = 'RECALL';
+                        this.finalTarget = { x: best.gx, y: best.gy, type: 'STATION', data: best };
+                        this.path = findPath({ x: this.gx, y: this.gy }, { x: best.gx, y: best.gy });
+                        if (this.path.length > 0) this.path.shift();
+                        log(`<span style="color:#fbbf24">⚠️ RECALL V-${this.id} → ${best.id}</span>`);
+                    }
+                }
+            }
+        }
+
+        // === INIT ===
+        const vehicles = Array.from({ length: FLEET_SIZE }, (_, i) => new Vehicle(i + 1));
+
+        function log(msg) {
+            const panel = document.getElementById('log-panel');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            const t = new Date().toLocaleTimeString().split(' ')[0];
+            entry.innerHTML = `<span class="log-time">${t}</span> ${msg}`;
+            panel.prepend(entry);
+            if (panel.children.length > 100) panel.removeChild(panel.lastChild);
+        }
+
+        function resize() {
+            width = canvas.parentElement.offsetWidth;
+            height = canvas.parentElement.offsetHeight;
+            canvas.width = width; canvas.height = height;
+            cellW = width / GRID_COLS; cellH = height / GRID_ROWS;
+            roadWidth = cellW * 0.35;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // === DRAW CITY ===
+        function drawCity() {
+            const gap = roadWidth;
+            for (let x = 0; x < GRID_COLS - 1; x++) {
+                for (let y = 0; y < GRID_ROWS - 1; y++) {
+                    const bx = (x * cellW) + cellW / 2 + gap / 2;
+                    const by = (y * cellH) + cellH / 2 + gap / 2;
+                    const bw = cellW - gap;
+                    const bh = cellH - gap;
+                    const noise = Math.sin(x * 0.4) + Math.cos(y * 0.4);
+
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(bx + 4, by + 4, bw, bh);
+
+                    if (noise > 0.8) {
+                        ctx.fillStyle = '#064e3b'; ctx.fillRect(bx, by, bw, bh);
+                        ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.arc(bx + bw / 2, by + bh / 2, bw / 4, 0, Math.PI * 2); ctx.fill();
+                    } else if (noise > 0.3) {
+                        ctx.fillStyle = '#334155'; ctx.fillRect(bx, by, bw, bh);
+                        ctx.fillStyle = '#475569'; ctx.fillRect(bx + 5, by + 5, bw - 10, bh - 10);
+                    } else {
+                        ctx.fillStyle = '#1e293b'; ctx.fillRect(bx, by, bw, bh);
+                        if (Math.random() > 0.8) { ctx.fillStyle = '#fbbf24'; ctx.fillRect(bx + 5, by + 5, 4, 4); }
+                    }
+                }
+            }
+            // Roads
+            ctx.lineCap = 'butt'; ctx.strokeStyle = '#334155'; ctx.lineWidth = roadWidth;
+            ctx.beginPath();
+            for (let y = 0; y < GRID_ROWS; y++) { const py = y * cellH + cellH / 2; ctx.moveTo(0, py); ctx.lineTo(width, py); }
+            for (let x = 0; x < GRID_COLS; x++) { const px = x * cellW + cellW / 2; ctx.moveTo(px, 0); ctx.lineTo(px, height); }
+            ctx.stroke();
+            // Dashed center lines
+            ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.setLineDash([5, 8]);
+            ctx.beginPath();
+            for (let y = 0; y < GRID_ROWS; y++) { const py = y * cellH + cellH / 2; ctx.moveTo(0, py); ctx.lineTo(width, py); }
+            for (let x = 0; x < GRID_COLS; x++) { const px = x * cellW + cellW / 2; ctx.moveTo(px, 0); ctx.lineTo(px, height); }
+            ctx.stroke(); ctx.setLineDash([]);
+            // Intersections
+            ctx.fillStyle = '#334155';
+            for (let x = 0; x < GRID_COLS; x++) {
+                for (let y = 0; y < GRID_ROWS; y++) {
+                    const px = x * cellW + cellW / 2; const py = y * cellH + cellH / 2;
+                    ctx.fillRect(px - roadWidth / 2, py - roadWidth / 2, roadWidth, roadWidth);
+                }
+            }
+        }
+
+        // === DRAW POIs ===
+        function drawPOIs() {
+            POIS.forEach(p => {
+                const px = p.gx * cellW + cellW / 2;
+                const py = p.gy * cellH + cellH / 2;
+                if (p.type === 'AIRPORT') {
+                    ctx.save(); ctx.translate(px, py); ctx.rotate(-0.2);
+                    ctx.fillStyle = '#64748b'; ctx.fillRect(-60, -15, 120, 30);
+                    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.setLineDash([10, 10]);
+                    ctx.beginPath(); ctx.moveTo(-50, 0); ctx.lineTo(50, 0); ctx.stroke(); ctx.setLineDash([]);
+                    ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-10, -35, 20, 20);
+                    ctx.restore();
+                } else if (p.type === 'STADIUM') {
+                    ctx.fillStyle = '#1e3a8a'; ctx.beginPath(); ctx.ellipse(px, py, 40, 25, 0, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = '#10b981'; ctx.beginPath(); ctx.ellipse(px, py, 25, 15, 0, 0, Math.PI * 2); ctx.fill();
+                } else {
+                    ctx.fillStyle = "rgba(56, 189, 248, 0.2)"; ctx.beginPath(); ctx.arc(px, py, 20, 0, Math.PI * 2); ctx.fill();
+                }
+                ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+                ctx.font = "700 10px 'JetBrains Mono'";
+                const tw = ctx.measureText(p.label).width;
+                ctx.fillRect(px - tw / 2 - 4, py - 20, tw + 8, 14);
+                ctx.fillStyle = "#38bdf8"; ctx.textAlign = "center";
+                ctx.fillText(p.label, px, py - 10);
+            });
+        }
+
+        // === DRAW PASSENGERS ===
+        function drawPassengers() {
+            waitingPassengers.forEach(p => {
+                const px = p.x * cellW + cellW / 2 + 12; // Offset so not on top of POI icon
+                const py = p.y * cellH + cellH / 2;
+                const bounce = Math.sin(Date.now() / 200 + p.spawnTime) * 3;
+                const dy = py + bounce;
+
+                ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+                // Head
+                ctx.beginPath(); ctx.arc(px, dy - 14, 3, 0, Math.PI * 2); ctx.fill();
+                // Body
+                ctx.beginPath(); ctx.moveTo(px, dy - 10); ctx.lineTo(px, dy); ctx.stroke();
+                // Arms
+                ctx.beginPath(); ctx.moveTo(px - 4, dy - 8); ctx.lineTo(px + 4, dy - 8); ctx.stroke();
+                // Legs
+                ctx.beginPath(); ctx.moveTo(px, dy); ctx.lineTo(px - 3, dy + 6); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(px, dy); ctx.lineTo(px + 3, dy + 6); ctx.stroke();
+
+                // Wave emoji (randomly)
+                if (Math.random() > 0.97) {
+                    ctx.fillStyle = "#38bdf8"; ctx.font = "12px monospace";
+                    ctx.fillText("👋", px + 6, dy - 16);
+                }
+            });
+        }
+
+        // === DRAW STATIONS ===
+        function drawStations() {
+            stations_data.forEach(st => {
+                const sx = st.gx * cellW + cellW / 2;
+                const sy = st.gy * cellH + cellH / 2;
+                ctx.fillStyle = st.occupied >= st.slots ? '#ef4444' : '#10b981';
+                ctx.beginPath(); ctx.roundRect(sx - 10, sy - 10, 20, 20, 4); ctx.fill();
+                ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "center";
+                ctx.fillText("⚡", sx, sy + 4);
+                ctx.fillStyle = "#e2e8f0"; ctx.font = "9px monospace";
+                ctx.fillText(st.price + "€", sx, sy + 22);
+            });
+        }
+
+        // === DRAW CAR ===
+        function drawCar(v) {
+            if (!v.pixelX) return;
+            ctx.save();
+            ctx.translate(v.pixelX, v.pixelY);
+
+            // Battery %
+            ctx.save();
+            ctx.translate(0, -22);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+            ctx.beginPath(); ctx.roundRect(-16, -12, 32, 16, 4); ctx.fill();
+            ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+            if (v.soc >= 45) ctx.fillStyle = '#10b981';
+            else if (v.soc >= 20) ctx.fillStyle = '#fbbf24';
+            else ctx.fillStyle = '#ef4444';
+            ctx.fillText(Math.floor(v.soc) + '%', 0, 0);
+            ctx.restore();
+
+            ctx.rotate(v.angle);
+
+            // Body color
+            let color = '#09090b'; // Black = Free
+            if (v.status === 'CHARGING') color = '#ef4444';
+            else if (v.status === 'RECALL') color = '#f59e0b';
+            else if (v.status === 'MOVING_WITH_PAX' || v.hasPassenger) color = '#ffffff';
+
+            // Shadow
+            ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(-8, -5, 18, 12);
+            // Body
+            ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(-8, -5, 16, 10, 2); ctx.fill();
+            // Windshield
+            ctx.fillStyle = (color === '#09090b') ? '#334155' : '#0f172a'; ctx.fillRect(2, -4, 3, 8);
+            // Headlights
+            ctx.fillStyle = '#fde047'; ctx.fillRect(8, -4, 2, 2); ctx.fillRect(8, 2, 2, 2);
+            // Taillights
+            ctx.fillStyle = '#ef4444'; ctx.fillRect(-8, -4, 1, 2); ctx.fillRect(-8, 2, 1, 2);
+
+            ctx.restore();
+
+            // Boarding indicator
+            if (v.status === 'BOARDING') {
+                ctx.save();
+                ctx.translate(v.pixelX, v.pixelY - 35);
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
+                ctx.fillRect(-2, 3, 4, 6);
+                ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
+                ctx.fillText("BOARDING", 0, -8);
+                ctx.restore();
+            }
+        }
+
+        // === UPDATE SIDEBAR STATS ===
+        function updateStats() {
+            const avgSoc = vehicles.reduce((s, v) => s + v.soc, 0) / vehicles.length;
+            document.getElementById('avg-soc').textContent = Math.floor(avgSoc) + '%';
+            const chargingCount = vehicles.filter(v => v.status === 'CHARGING').length;
+            document.getElementById('charging-count').textContent = chargingCount;
+        }
+
+        // === MAIN LOOP ===
+        function draw() {
+            if (!width) resize();
+            ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, width, height);
+
+            drawCity();
+            drawPOIs();
+            drawPassengers();
+            drawStations();
+
+            vehicles.forEach(v => { v.update(); drawCar(v); });
+            if (vehicles[0].pixelX === 0) vehicles.forEach(v => v.update());
+
+            updateStats();
+            requestAnimationFrame(draw);
+        }
+
+        resize();
+        draw();
+    </script>
+</body>
+
+</html>
